@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "todo-app"
+version = "1.2.0"
+description = "A full-featured zero-dependency CLI Todo application with recurring tasks, subtasks, and natural-language due dates."
+readme = "README.md"
+requires-python = ">=3.10"
+authors = [
+    { name = "Antigravity" }
+]
+dependencies = []
+
+[project.scripts]
+todo = "todo_app.__main__:run"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["todo_app*"]

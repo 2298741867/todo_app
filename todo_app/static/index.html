@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Todo App Dashboard</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card-bg: #1e293b;
+      --card-border: #334155;
+      --text: #f8fafc;
+      --text-muted: #94a3b8;
+      --primary: #6366f1;
+      --primary-hover: #4f46e5;
+      --success: #10b981;
+      --warning: #f59e0b;
+      --danger: #ef4444;
+      --danger-hover: #dc2626;
+      --radius: 10px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif; }
+    body { background-color: var(--bg); color: var(--text); padding: 24px 16px; min-height: 100vh; }
+    .container { max-width: 960px; margin: 0 auto; }
+
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    .logo-group { display: flex; align-items: center; gap: 12px; }
+    .logo-icon { background: var(--primary); color: white; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 20px; }
+    h1 { font-size: 24px; font-weight: 700; }
+    .subtitle { font-size: 13px; color: var(--text-muted); }
+
+    .btn { background: var(--primary); color: white; border: none; padding: 10px 18px; border-radius: 8px; font-weight: 600; font-size: 14px; cursor: pointer; transition: 0.2s; display: inline-flex; align-items: center; gap: 8px; }
+    .btn:hover { background: var(--primary-hover); transform: translateY(-1px); }
+    .btn-secondary { background: #334155; }
+    .btn-secondary:hover { background: #475569; }
+    .btn-danger { background: var(--danger); }
+    .btn-danger:hover { background: var(--danger-hover); }
+
+    /* Stats Grid */
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 16px; margin-bottom: 24px; }
+    .stat-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 16px; }
+    .stat-label { font-size: 13px; color: var(--text-muted); margin-bottom: 6px; }
+    .stat-value { font-size: 28px; font-weight: 700; }
+    .stat-overdue { color: var(--danger); }
+    .stat-completed { color: var(--success); }
+
+    /* Controls Bar */
+    .controls { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 16px; margin-bottom: 24px; display: flex; flex-direction: column; gap: 14px; }
+    .search-row { display: flex; gap: 12px; }
+    .search-input { flex: 1; background: #0f172a; border: 1px solid var(--card-border); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+    .search-input:focus, select:focus, input:focus, textarea:focus { outline: none; border-color: var(--primary); }
+    select { background: #0f172a; border: 1px solid var(--card-border); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+
+    .tabs-row { display: flex; flex-wrap: wrap; gap: 8px; }
+    .tab-btn { background: #0f172a; border: 1px solid var(--card-border); color: var(--text-muted); padding: 6px 14px; border-radius: 20px; font-size: 13px; cursor: pointer; transition: 0.15s; }
+    .tab-btn.active { background: var(--primary); color: white; border-color: var(--primary); font-weight: 600; }
+
+    /* Todo List */
+    .todo-list { display: flex; flex-direction: column; gap: 14px; }
+    .todo-card { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 16px 20px; transition: 0.2s; position: relative; }
+    .todo-card:hover { border-color: #475569; }
+    .todo-card.completed { opacity: 0.75; }
+    .todo-card.completed .todo-title { text-decoration: line-through; color: var(--text-muted); }
+
+    .todo-main { display: flex; align-items: flex-start; gap: 14px; }
+    .todo-check { width: 22px; height: 22px; border-radius: 6px; cursor: pointer; margin-top: 2px; accent-color: var(--success); }
+    .todo-content { flex: 1; min-width: 0; }
+    .todo-title { font-size: 16px; font-weight: 600; margin-bottom: 4px; word-break: break-word; }
+    .todo-desc { font-size: 13px; color: var(--text-muted); margin-bottom: 10px; line-height: 1.4; word-break: break-word; }
+
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    .badge { padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700; text-transform: uppercase; }
+    .badge-prio-high { background: rgba(239, 68, 68, 0.2); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.4); }
+    .badge-prio-medium { background: rgba(245, 158, 11, 0.2); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.4); }
+    .badge-prio-low { background: rgba(59, 130, 246, 0.2); color: #60a5fa; border: 1px solid rgba(59, 130, 246, 0.4); }
+    .badge-tag { background: #334155; color: #cbd5e1; font-weight: 500; text-transform: none; }
+    .badge-due { background: #1e293b; color: #94a3b8; border: 1px solid #475569; font-weight: 500; text-transform: none; }
+    .badge-due.overdue { background: rgba(239, 68, 68, 0.2); color: #f87171; border-color: rgba(239, 68, 68, 0.5); font-weight: 700; }
+    .badge-rec { background: #312e81; color: #a5b4fc; font-weight: 500; text-transform: none; }
+
+    .actions { display: flex; gap: 8px; }
+    .btn-icon { background: none; border: none; color: var(--text-muted); cursor: pointer; padding: 4px 8px; border-radius: 4px; transition: 0.15s; font-size: 16px; }
+    .btn-icon:hover { color: var(--danger); background: rgba(239, 68, 68, 0.1); }
+
+    /* Subtasks */
+    .subtasks-section { margin-top: 14px; padding-top: 12px; border-top: 1px solid #334155; }
+    .subtasks-header { display: flex; justify-content: space-between; font-size: 12px; color: var(--text-muted); margin-bottom: 6px; font-weight: 600; }
+    .progress-bar-bg { width: 100%; height: 5px; background: #334155; border-radius: 3px; overflow: hidden; margin-bottom: 10px; }
+    .progress-bar-fill { height: 100%; background: var(--success); transition: width 0.3s; }
+    .subtask-item { display: flex; align-items: center; gap: 10px; font-size: 13px; padding: 4px 0; color: #cbd5e1; }
+    .subtask-item.completed { text-decoration: line-through; color: #64748b; }
+    .subtask-check { width: 16px; height: 16px; accent-color: var(--success); cursor: pointer; }
+    .add-subtask-form { display: flex; gap: 8px; margin-top: 8px; }
+    .add-subtask-input { flex: 1; background: #0f172a; border: 1px solid #334155; color: var(--text); padding: 5px 10px; border-radius: 6px; font-size: 12px; }
+
+    /* Modal */
+    .modal-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.7); display: none; place-items: center; padding: 16px; z-index: 100; backdrop-filter: blur(4px); }
+    .modal-overlay.open { display: grid; }
+    .modal { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius); width: 100%; max-width: 520px; padding: 24px; box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5); }
+    .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
+    .modal-header h2 { font-size: 18px; }
+    .form-group { margin-bottom: 14px; }
+    .form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }
+    .form-group input, .form-group textarea, .form-group select { width: 100%; background: #0f172a; border: 1px solid var(--card-border); color: var(--text); padding: 10px 12px; border-radius: 8px; font-size: 14px; }
+    .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+
+    /* Toast */
+    .toast { position: fixed; bottom: 20px; right: 20px; background: #1e293b; border: 1px solid var(--primary); color: white; padding: 12px 20px; border-radius: 8px; box-shadow: 0 10px 15px -3px rgba(0,0,0,0.5); transform: translateY(100px); opacity: 0; transition: 0.3s; z-index: 200; font-size: 14px; }
+    .toast.show { transform: translateY(0); opacity: 1; }
+    .empty-state { text-align: center; padding: 48px 16px; color: var(--text-muted); }
+    .empty-icon { font-size: 40px; margin-bottom: 12px; }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <header>
+      <div class="logo-group">
+        <div class="logo-icon">✓</div>
+        <div>
+          <h1>Todo App</h1>
+          <div class="subtitle">Zero-Dependency Web Dashboard</div>
+        </div>
+      </div>
+      <button class="btn" onclick="openNewTaskModal()">+ New Task</button>
+    </header>
+
+    <!-- Stats Banner -->
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">Total Todos</div>
+        <div class="stat-value" id="stat-total">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Pending / In Progress</div>
+        <div class="stat-value" id="stat-active">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Completed</div>
+        <div class="stat-value stat-completed" id="stat-completed">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Overdue Tasks</div>
+        <div class="stat-value stat-overdue" id="stat-overdue">0</div>
+      </div>
+    </div>
+
+    <!-- Controls -->
+    <div class="controls">
+      <div class="search-row">
+        <input type="text" id="searchInput" class="search-input" placeholder="Search tasks, descriptions, tags..." oninput="debounceFetch()">
+        <select id="priorityFilter" onchange="fetchTodos()">
+          <option value="">All Priorities</option>
+          <option value="high">High Priority</option>
+          <option value="medium">Medium Priority</option>
+          <option value="low">Low Priority</option>
+        </select>
+        <select id="sortBy" onchange="fetchTodos()">
+          <option value="id">Sort by ID</option>
+          <option value="priority">Sort by Priority</option>
+          <option value="due_date">Sort by Due Date</option>
+          <option value="created_at">Sort by Created Date</option>
+          <option value="title">Sort by Title</option>
+        </select>
+      </div>
+      <div class="tabs-row">
+        <button class="tab-btn active" data-filter="all" onclick="setTab(this, 'all')">All Tasks</button>
+        <button class="tab-btn" data-filter="pending" onclick="setTab(this, 'pending')">Pending</button>
+        <button class="tab-btn" data-filter="in_progress" onclick="setTab(this, 'in_progress')">In Progress</button>
+        <button class="tab-btn" data-filter="completed" onclick="setTab(this, 'completed')">Completed</button>
+        <button class="tab-btn" data-filter="overdue" onclick="setTab(this, 'overdue')">⚠️ Overdue</button>
+      </div>
+    </div>
+
+    <!-- Task List Container -->
+    <div id="todoList" class="todo-list">
+      <div class="empty-state">Loading tasks...</div>
+    </div>
+  </div>
+
+  <!-- Modal for Creating New Task -->
+  <div id="taskModal" class="modal-overlay">
+    <div class="modal">
+      <div class="modal-header">
+        <h2>Create New Task</h2>
+        <button class="btn-icon" onclick="closeModal()">✕</button>
+      </div>
+      <form id="taskForm" onsubmit="handleCreateTask(event)">
+        <div class="form-group">
+          <label for="taskTitle">Task Title *</label>
+          <input type="text" id="taskTitle" required placeholder="e.g. Design API endpoint">
+        </div>
+        <div class="form-group">
+          <label for="taskDesc">Description</label>
+          <textarea id="taskDesc" rows="2" placeholder="Optional details or acceptance criteria"></textarea>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="taskPriority">Priority</label>
+            <select id="taskPriority">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="taskDue">Due Date</label>
+            <input type="text" id="taskDue" placeholder="YYYY-MM-DD, today, +3d">
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label for="taskRecurrence">Recurrence</label>
+            <select id="taskRecurrence">
+              <option value="">None (One-time)</option>
+              <option value="daily">Daily</option>
+              <option value="weekly">Weekly</option>
+              <option value="monthly">Monthly</option>
+              <option value="yearly">Yearly</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="taskTags">Tags</label>
+            <input type="text" id="taskTags" placeholder="work, backend, feature">
+          </div>
+        </div>
+        <div class="form-group">
+          <label for="taskSubtasks">Checklist Subtasks (comma-separated)</label>
+          <input type="text" id="taskSubtasks" placeholder="Draft outline, Review code, Ship">
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-secondary" onclick="closeModal()">Cancel</button>
+          <button type="submit" class="btn">Create Task</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast">Action completed</div>
+
+  <script>
+    let activeFilter = 'all';
+    let debounceTimer = null;
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    function setTab(btn, filter) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      activeFilter = filter;
+      fetchTodos();
+    }
+
+    function debounceFetch() {
+      clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(fetchTodos, 250);
+    }
+
+    function openNewTaskModal() {
+      document.getElementById('taskForm').reset();
+      document.getElementById('taskModal').classList.add('open');
+      document.getElementById('taskTitle').focus();
+    }
+
+    function closeModal() {
+      document.getElementById('taskModal').classList.remove('open');
+    }
+
+    async function updateStats() {
+      try {
+        const res = await fetch('/api/stats');
+        if (!res.ok) return;
+        const stats = await res.json();
+        document.getElementById('stat-total').textContent = stats.total;
+        document.getElementById('stat-active').textContent = stats.pending + stats.in_progress;
+        document.getElementById('stat-completed').textContent = stats.completed;
+        document.getElementById('stat-overdue').textContent = stats.overdue;
+      } catch (err) {
+        console.error('Failed to load stats', err);
+      }
+    }
+
+    async function fetchTodos() {
+      const search = document.getElementById('searchInput').value.trim();
+      const priority = document.getElementById('priorityFilter').value;
+      const sortBy = document.getElementById('sortBy').value;
+
+      const params = new URLSearchParams();
+      if (search) params.append('search', search);
+      if (priority) params.append('priority', priority);
+      if (sortBy) params.append('sort_by', sortBy);
+
+      if (activeFilter === 'pending') params.append('status', 'pending');
+      else if (activeFilter === 'in_progress') params.append('status', 'in_progress');
+      else if (activeFilter === 'completed') params.append('status', 'completed');
+      else if (activeFilter === 'overdue') params.append('overdue', 'true');
+
+      try {
+        const res = await fetch('/api/todos?' + params.toString());
+        const todos = await res.json();
+        renderTodoList(todos);
+        updateStats();
+      } catch (err) {
+        document.getElementById('todoList').innerHTML = `<div class="empty-state">Error loading tasks: ${err.message}</div>`;
+      }
+    }
+
+    function renderTodoList(todos) {
+      const container = document.getElementById('todoList');
+      if (!todos || todos.length === 0) {
+        container.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-icon">📝</div>
+            <h3>No tasks found</h3>
+            <p>Try tweaking your filters or click "+ New Task" to create one.</p>
+          </div>
+        `;
+        return;
+      }
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      container.innerHTML = todos.map(todo => {
+        const isDone = todo.status === 'completed';
+        const isOverdue = !isDone && todo.due_date && todo.due_date < todayStr;
+        const subtasks = todo.subtasks || [];
+        const completedSubs = subtasks.filter(s => s.completed).length;
+        const totalSubs = subtasks.length;
+        const progressPct = totalSubs > 0 ? Math.round((completedSubs / totalSubs) * 100) : 0;
+
+        return `
+          <div class="todo-card ${isDone ? 'completed' : ''}" id="todo-${todo.id}">
+            <div class="todo-main">
+              <input type="checkbox" class="todo-check" ${isDone ? 'checked' : ''} onchange="toggleTodoStatus(${todo.id}, this.checked)">
+              <div class="todo-content">
+                <div class="todo-title">#${todo.id} ${escapeHtml(todo.title)}</div>
+                ${todo.description ? `<div class="todo-desc">${escapeHtml(todo.description)}</div>` : ''}
+                
+                <div class="badges">
+                  <span class="badge badge-prio-${todo.priority}">${todo.priority}</span>
+                  ${todo.due_date ? `<span class="badge badge-due ${isOverdue ? 'overdue' : ''}">📅 ${todo.due_date} ${isOverdue ? '(OVERDUE)' : ''}</span>` : ''}
+                  ${todo.recurrence ? `<span class="badge badge-rec">🔁 ${todo.recurrence}</span>` : ''}
+                  ${todo.parent_id ? `<span class="badge badge-tag">parent: #${todo.parent_id}</span>` : ''}
+                  ${(todo.tags || []).map(t => `<span class="badge badge-tag">#${escapeHtml(t)}</span>`).join('')}
+                </div>
+
+                ${totalSubs > 0 ? `
+                  <div class="subtasks-section">
+                    <div class="subtasks-header">
+                      <span>Subtasks</span>
+                      <span>${completedSubs}/${totalSubs} (${progressPct}%)</span>
+                    </div>
+                    <div class="progress-bar-bg">
+                      <div class="progress-bar-fill" style="width: ${progressPct}%"></div>
+                    </div>
+                    ${subtasks.map(s => `
+                      <div class="subtask-item ${s.completed ? 'completed' : ''}">
+                        <input type="checkbox" class="subtask-check" ${s.completed ? 'checked' : ''} onchange="toggleSubtask(${todo.id}, ${s.id}, this.checked)">
+                        <span>${escapeHtml(s.title)}</span>
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+
+                <div class="add-subtask-form">
+                  <input type="text" class="add-subtask-input" placeholder="+ Add subtask checklist item" onkeydown="if(event.key==='Enter'){ addSubtask(${todo.id}, this); event.preventDefault(); }">
+                </div>
+              </div>
+              <div class="actions">
+                <button class="btn-icon" title="Delete task" onclick="deleteTodo(${todo.id})">🗑️</button>
+              </div>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function toggleTodoStatus(todoId, checked) {
+      try {
+        if (checked) {
+          const res = await fetch(`/api/todos/${todoId}/complete`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({}) });
+          if (!res.ok) throw new Error(await res.text());
+          showToast(`Completed task #${todoId}`);
+        } else {
+          const res = await fetch(`/api/todos/${todoId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'pending' }) });
+          if (!res.ok) throw new Error(await res.text());
+          showToast(`Reopened task #${todoId}`);
+        }
+        fetchTodos();
+      } catch (err) {
+        alert('Action failed: ' + err.message);
+        fetchTodos();
+      }
+    }
+
+    async function toggleSubtask(todoId, subtaskId, completed) {
+      try {
+        const res = await fetch(`/api/todos/${todoId}/subtasks/${subtaskId}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ completed })
+        });
+        if (!res.ok) throw new Error(await res.text());
+        fetchTodos();
+      } catch (err) {
+        alert('Failed to update subtask: ' + err.message);
+      }
+    }
+
+    async function addSubtask(todoId, input) {
+      const title = input.value.trim();
+      if (!title) return;
+      try {
+        const res = await fetch(`/api/todos/${todoId}/subtasks`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title })
+        });
+        if (!res.ok) throw new Error(await res.text());
+        input.value = '';
+        fetchTodos();
+      } catch (err) {
+        alert('Failed to add subtask: ' + err.message);
+      }
+    }
+
+    async function deleteTodo(todoId) {
+      if (!confirm(`Are you sure you want to delete task #${todoId}?`)) return;
+      try {
+        const res = await fetch(`/api/todos/${todoId}`, { method: 'DELETE' });
+        if (!res.ok) throw new Error(await res.text());
+        showToast(`Deleted task #${todoId}`);
+        fetchTodos();
+      } catch (err) {
+        alert('Failed to delete task: ' + err.message);
+      }
+    }
+
+    async function handleCreateTask(e) {
+      e.preventDefault();
+      const title = document.getElementById('taskTitle').value.trim();
+      const description = document.getElementById('taskDesc').value.trim();
+      const priority = document.getElementById('taskPriority').value;
+      const due_date = document.getElementById('taskDue').value.trim() || null;
+      const recurrence = document.getElementById('taskRecurrence').value || null;
+      const tags = document.getElementById('taskTags').value.trim();
+      const subtaskStr = document.getElementById('taskSubtasks').value.trim();
+      const subtasks = subtaskStr ? subtaskStr.split(',').map(s => s.trim()).filter(Boolean) : [];
+
+      const payload = { title, description, priority, due_date, recurrence, tags, subtasks };
+
+      try {
+        const res = await fetch('/api/todos', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) {
+          const errData = await res.json();
+          throw new Error(errData.error || 'Failed to create task');
+        }
+        closeModal();
+        showToast('Created new task!');
+        fetchTodos();
+      } catch (err) {
+        alert('Error: ' + err.message);
+      }
+    }
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // Initial Load
+    fetchTodos();
+  </script>
+</body>
+</html>
