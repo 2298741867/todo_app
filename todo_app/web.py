@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import os
 import re
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -13,8 +12,6 @@ from typing import Any
 
 from todo_app.models import (
     Priority,
-    Recurrence,
-    Status,
     TodoValidationError,
 )
 from todo_app.service import TodoNotFoundError, TodoService

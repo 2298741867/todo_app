@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-import sys
-
 from todo_app.cli import main
 
 

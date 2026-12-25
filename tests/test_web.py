@@ -10,7 +10,6 @@ import urllib.request
 from pathlib import Path
 
 from todo_app.cli import build_parser
-from todo_app.models import Priority, Status
 from todo_app.service import TodoService
 from todo_app.storage import TodoStorage
 from todo_app.web import create_server
