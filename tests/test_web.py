@@ -1,12 +1,15 @@
 """Unit and integration tests for the Todo Web Server and REST API."""
 
 import json
+import socket
 import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+from importlib.resources import files
 from pathlib import Path
 
 from todo_app.cli import build_parser
@@ -77,6 +80,8 @@ class TestWebServer(unittest.TestCase):
         self.assertIn("text/html", headers.get("Content-Type", ""))
         self.assertIn("Todo App", content)
         self.assertIn("Zero-Dependency Web Dashboard", content)
+        packaged = files("todo_app").joinpath("static/index.html").read_text(encoding="utf-8")
+        self.assertIn("Todo App Dashboard", packaged)
 
     def test_options_cors(self) -> None:
         """Verify CORS preflight OPTIONS request returns 204 with headers."""
@@ -118,6 +123,7 @@ class TestWebServer(unittest.TestCase):
         update_payload = {"title": "Build Awesome Web API", "priority": "medium"}
         status, updated, _ = self._request("PATCH", "/api/todos/1", update_payload)
         self.assertEqual(status, 200)
+        self.assertIsInstance(updated, dict)
         self.assertEqual(updated["title"], "Build Awesome Web API")
         self.assertEqual(updated["priority"], "medium")
 
@@ -191,6 +197,72 @@ class TestWebServer(unittest.TestCase):
         # Invalid route
         status, err_resp, _ = self._request("GET", "/api/unknown_route")
         self.assertEqual(status, 404)
+
+        status, err_resp, _ = self._request("GET", "/api/todos?parent_id=abc")
+        self.assertEqual(status, 400)
+        self.assertIn("parent_id", err_resp["error"])
+
+        status, err_resp, _ = self._request("GET", "/api/todos?parent_id=-1")
+        self.assertEqual(status, 400)
+
+    def test_patch_can_clear_optional_fields(self) -> None:
+        """PATCH nulls should clear due dates, recurrence, and parent links."""
+        _, parent, _ = self._request("POST", "/api/todos", {"title": "Parent"})
+        _, child, _ = self._request(
+            "POST",
+            "/api/todos",
+            {
+                "title": "Child",
+                "due_date": "2030-01-01",
+                "recurrence": "weekly",
+                "parent_id": parent["id"],
+            },
+        )
+        status, updated, _ = self._request(
+            "PATCH",
+            f"/api/todos/{child['id']}",
+            {"due_date": None, "recurrence": None, "parent_id": None},
+        )
+        self.assertEqual(status, 200)
+        self.assertIsNone(updated["due_date"])
+        self.assertIsNone(updated["recurrence"])
+        self.assertIsNone(updated["parent_id"])
+
+    def test_rejects_negative_content_length(self) -> None:
+        """Negative Content-Length must fail fast instead of hanging the server."""
+        payload = (
+            b"POST /api/todos HTTP/1.1\r\n"
+            b"Host: 127.0.0.1\r\n"
+            b"Content-Type: application/json\r\n"
+            b"Content-Length: -1\r\n"
+            b"\r\n"
+            b'{"title":"x"}'
+        )
+        with socket.create_connection(("127.0.0.1", self.port), timeout=3) as sock:
+            sock.sendall(payload)
+            sock.settimeout(3)
+            data = sock.recv(4096).decode("utf-8", "replace")
+        self.assertIn("400", data.split("\r\n", 1)[0])
+        self.assertIn("Content-Length", data)
+
+    def test_concurrent_creates_are_not_lost(self) -> None:
+        """Threaded creates should persist every item without corrupting storage."""
+
+        def create(index: int) -> int:
+            status, _, _ = self._request(
+                "POST", "/api/todos", {"title": f"concurrent-{index}"}
+            )
+            return status
+
+        with ThreadPoolExecutor(max_workers=12) as pool:
+            statuses = list(pool.map(create, range(30)))
+
+        self.assertTrue(all(status == 201 for status in statuses))
+        status, todos, _ = self._request("GET", "/api/todos")
+        self.assertEqual(status, 200)
+        titles = [item["title"] for item in todos if item["title"].startswith("concurrent-")]
+        self.assertEqual(len(titles), 30)
+        self.assertEqual(len(set(titles)), 30)
 
     def test_cli_web_parser(self) -> None:
         """Verify parser handles 'web' subcommand."""

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import calendar
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from enum import Enum
@@ -345,7 +346,7 @@ class Subtask:
 
 
 def normalize_subtasks(
-    subtasks: list[Subtask | dict[str, Any] | str] | None,
+    subtasks: Sequence[Subtask | dict[str, Any] | str] | None,
 ) -> list[Subtask]:
     """Normalize a list of Subtask instances, dicts, or title strings into validated Subtasks."""
     if subtasks is None:

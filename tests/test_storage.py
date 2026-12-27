@@ -135,3 +135,30 @@ class TestTodoStorage(unittest.TestCase):
         storage = TodoStorage(impossible_path)
         with self.assertRaises(StorageError):
             storage.save([], 1)
+
+    def test_exclusive_lock_is_reentrant(self) -> None:
+        storage = TodoStorage(self.storage_file)
+        with storage.exclusive():
+            storage.save([TodoItem(id=1, title="Locked")], 2)
+            items, next_id = storage.load()
+        self.assertEqual(len(items), 1)
+        self.assertEqual(next_id, 2)
+        self.assertTrue(storage.lock_path.exists())
+
+    def test_concurrent_service_adds_do_not_lose_writes(self) -> None:
+        from concurrent.futures import ThreadPoolExecutor
+
+        from todo_app.service import TodoService
+
+        service = TodoService(TodoStorage(self.storage_file))
+
+        def add_one(index: int) -> int:
+            return service.add_todo(f"Task {index}").id
+
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            ids = list(pool.map(add_one, range(30)))
+
+        items = service.list_todos()
+        self.assertEqual(len(items), 30)
+        self.assertEqual(sorted(ids), list(range(1, 31)))
+        self.assertEqual(sorted(item.id for item in items), list(range(1, 31)))

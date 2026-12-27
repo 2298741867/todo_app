@@ -519,3 +519,17 @@ class TestTodoService(unittest.TestCase):
         bad_entry.write_text(json.dumps([{"no_title": 1}]), encoding="utf-8")
         with self.assertRaises(TodoValidationError):
             self.service.import_todos(bad_entry)
+
+        cycle_import = Path(self.temp_dir.name) / "cycle.json"
+        cycle_import.write_text(
+            json.dumps(
+                [
+                    {"id": 1, "title": "A", "parent_id": 2},
+                    {"id": 2, "title": "B", "parent_id": 1},
+                ]
+            ),
+            encoding="utf-8",
+        )
+        with self.assertRaises(TodoValidationError):
+            self.service.import_todos(cycle_import)
+        self.assertEqual(self.service.list_todos(), [])

@@ -24,7 +24,7 @@
     body { background-color: var(--bg); color: var(--text); padding: 24px 16px; min-height: 100vh; }
     .container { max-width: 960px; margin: 0 auto; }
 
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 24px; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 24px; flex-wrap: wrap; }
     .logo-group { display: flex; align-items: center; gap: 12px; }
     .logo-icon { background: var(--primary); color: white; width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; font-weight: 800; font-size: 20px; }
     h1 { font-size: 24px; font-weight: 700; }
@@ -47,10 +47,11 @@
 
     /* Controls Bar */
     .controls { background: var(--card-bg); border: 1px solid var(--card-border); border-radius: var(--radius); padding: 16px; margin-bottom: 24px; display: flex; flex-direction: column; gap: 14px; }
-    .search-row { display: flex; gap: 12px; }
-    .search-input { flex: 1; background: #0f172a; border: 1px solid var(--card-border); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+    .search-row { display: flex; flex-wrap: wrap; gap: 12px; }
+    .search-input { flex: 1 1 220px; min-width: 0; background: #0f172a; border: 1px solid var(--card-border); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 14px; }
     .search-input:focus, select:focus, input:focus, textarea:focus { outline: none; border-color: var(--primary); }
-    select { background: #0f172a; border: 1px solid var(--card-border); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 14px; }
+    select { background: #0f172a; border: 1px solid var(--card-border); color: var(--text); padding: 10px 14px; border-radius: 8px; font-size: 14px; max-width: 100%; }
+    .search-row select { flex: 1 1 150px; min-width: 0; }
 
     .tabs-row { display: flex; flex-wrap: wrap; gap: 8px; }
     .tab-btn { background: #0f172a; border: 1px solid var(--card-border); color: var(--text-muted); padding: 6px 14px; border-radius: 20px; font-size: 13px; cursor: pointer; transition: 0.15s; }
@@ -104,6 +105,11 @@
     .form-group label { display: block; font-size: 13px; font-weight: 600; color: var(--text-muted); margin-bottom: 6px; }
     .form-group input, .form-group textarea, .form-group select { width: 100%; background: #0f172a; border: 1px solid var(--card-border); color: var(--text); padding: 10px 12px; border-radius: 8px; font-size: 14px; }
     .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    @media (max-width: 640px) {
+      body { padding: 16px 12px; }
+      .form-row { grid-template-columns: 1fr; }
+      .todo-main { flex-wrap: wrap; }
+    }
     .modal-actions { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
 
     /* Toast */
@@ -305,10 +311,16 @@
       try {
         const res = await fetch('/api/todos?' + params.toString());
         const todos = await res.json();
+        if (!res.ok) {
+          throw new Error((todos && todos.error) || 'Failed to load tasks');
+        }
+        if (!Array.isArray(todos)) {
+          throw new Error('Unexpected response from server');
+        }
         renderTodoList(todos);
         updateStats();
       } catch (err) {
-        document.getElementById('todoList').innerHTML = `<div class="empty-state">Error loading tasks: ${err.message}</div>`;
+        document.getElementById('todoList').innerHTML = `<div class="empty-state">Error loading tasks: ${escapeHtml(err.message)}</div>`;
       }
     }
 
@@ -325,7 +337,8 @@
         return;
       }
 
-      const todayStr = new Date().toISOString().slice(0, 10);
+      const now = new Date();
+      const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
 
       container.innerHTML = todos.map(todo => {
         const isDone = todo.status === 'completed';
