@@ -1,6 +1,6 @@
 # Python CLI Todo Application (`todo_app`)
 
-A full-featured, zero-dependency command-line Todo manager written in Python with 100% unit and branch test coverage.
+A full-featured, zero-dependency command-line Todo manager written in Python, with an optional local web dashboard.
 
 ## Features
 - **Global CLI (`todo`)**: Packaged with `pyproject.toml` so `todo` runs from anywhere after `pip install -e .`.
@@ -67,10 +67,16 @@ todo export backup.json --format json
 todo export backup.csv --format csv
 todo import backup.json
 
+# Start the local web dashboard (binds to 127.0.0.1:8080 by default)
+todo web
+todo web --port 8080 --open
+
 # Delete or clear completed
 todo delete 1 --cascade
 todo clear-completed
 ```
+
+Storage defaults to `~/.todo_app.json`. Override it with `--storage` / `-f` or the `TODO_STORAGE_PATH` environment variable.
 
 ## Running Tests & Coverage
 

@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import csv
 import json
+from collections.abc import Callable
 from datetime import date
+from functools import wraps
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeVar
 
 from todo_app.models import (
     Priority,
@@ -27,9 +29,22 @@ from todo_app.storage import StorageError, TodoStorage
 
 VALID_SORT_FIELDS = ("id", "priority", "due_date", "created_at", "title", "status")
 
+F = TypeVar("F", bound=Callable[..., Any])
+
 
 class TodoNotFoundError(LookupError):
     """Raised when a requested todo item or subtask ID does not exist."""
+
+
+def _with_storage_lock(method: F) -> F:
+    """Serialize a service method against concurrent readers and writers."""
+
+    @wraps(method)
+    def wrapper(self: TodoService, *args: Any, **kwargs: Any) -> Any:
+        with self.storage.exclusive():
+            return method(self, *args, **kwargs)
+
+    return wrapper  # type: ignore[return-value]
 
 
 def _validate_parent_id(
@@ -56,6 +71,20 @@ def _validate_parent_id(
             cursor = parent_obj.parent_id if parent_obj else None
 
     return parent_id
+
+
+def _assert_no_parent_cycles(items: list[TodoItem]) -> None:
+    """Raise TodoValidationError if any parent chain contains a cycle."""
+    by_id = {item.id: item for item in items}
+    for item in items:
+        visited: set[int] = set()
+        cursor: int | None = item.id
+        while cursor is not None:
+            if cursor in visited:
+                raise TodoValidationError("Circular parent relationship detected.")
+            visited.add(cursor)
+            parent_obj = by_id.get(cursor)
+            cursor = parent_obj.parent_id if parent_obj else None
 
 
 def _spawn_recurring_occurrence(
@@ -94,6 +123,7 @@ class TodoService:
     def __init__(self, storage: TodoStorage | None = None) -> None:
         self.storage = storage or TodoStorage()
 
+    @_with_storage_lock
     def add_todo(
         self,
         title: str,
@@ -130,6 +160,7 @@ class TodoService:
         self.storage.save(items, next_id + 1)
         return new_item
 
+    @_with_storage_lock
     def get_todo(self, todo_id: int) -> TodoItem:
         """Retrieve a single TodoItem by ID, or raise TodoNotFoundError."""
         items, _ = self.storage.load()
@@ -138,6 +169,7 @@ class TodoService:
                 return item
         raise TodoNotFoundError(f"Todo #{todo_id} not found.")
 
+    @_with_storage_lock
     def get_subtasks(self, parent_id: int) -> list[TodoItem]:
         """Return all child TodoItems whose parent_id matches the given parent_id."""
         items, _ = self.storage.load()
@@ -145,6 +177,7 @@ class TodoService:
             raise TodoNotFoundError(f"Todo #{parent_id} not found.")
         return [item for item in items if item.parent_id == parent_id]
 
+    @_with_storage_lock
     def list_todos(
         self,
         status: str | Status | None = None,
@@ -256,6 +289,7 @@ class TodoService:
         filtered.sort(key=sort_key, reverse=reverse)
         return filtered
 
+    @_with_storage_lock
     def update_todo(
         self,
         todo_id: int,
@@ -336,6 +370,7 @@ class TodoService:
         """Mark a todo item as in_progress."""
         return self.update_todo(todo_id, status=Status.IN_PROGRESS)
 
+    @_with_storage_lock
     def complete_todo(
         self,
         todo_id: int,
@@ -401,6 +436,7 @@ class TodoService:
         """Reopen a todo item back to pending status."""
         return self.update_todo(todo_id, status=Status.PENDING)
 
+    @_with_storage_lock
     def add_subtask(self, todo_id: int, title: str) -> Subtask:
         """Add an embedded subtask to an existing TodoItem."""
         items, next_id = self.storage.load()
@@ -414,6 +450,7 @@ class TodoService:
                 return subtask
         raise TodoNotFoundError(f"Todo #{todo_id} not found.")
 
+    @_with_storage_lock
     def update_subtask(
         self,
         todo_id: int,
@@ -451,6 +488,7 @@ class TodoService:
         """Mark an embedded subtask as not completed."""
         return self.update_subtask(todo_id, subtask_id, completed=False)
 
+    @_with_storage_lock
     def remove_subtask(self, todo_id: int, subtask_id: int) -> Subtask:
         """Remove an embedded subtask from a TodoItem and return it."""
         items, next_id = self.storage.load()
@@ -469,6 +507,7 @@ class TodoService:
 
     delete_subtask = remove_subtask
 
+    @_with_storage_lock
     def delete_todo(self, todo_id: int, cascade: bool = False) -> TodoItem:
         """Delete a todo item by ID and return the deleted item.
 
@@ -506,6 +545,7 @@ class TodoService:
         self.storage.save(remaining, next_id)
         return target
 
+    @_with_storage_lock
     def clear_completed(self) -> int:
         """Remove all completed todo items and return the number removed."""
         items, next_id = self.storage.load()
@@ -519,6 +559,7 @@ class TodoService:
             self.storage.save(remaining, next_id)
         return removed_count
 
+    @_with_storage_lock
     def get_stats(self, reference_date: date | None = None) -> dict[str, Any]:
         """Compute summary statistics across all todo items."""
         items, _ = self.storage.load()
@@ -556,6 +597,7 @@ class TodoService:
             "by_tag": dict(sorted(tag_counts.items())),
         }
 
+    @_with_storage_lock
     def export_todos(self, filepath: str | Path, fmt: str = "json") -> int:
         """Export todos to a JSON or CSV file. Returns number of exported items."""
         fmt_normalized = fmt.strip().lower()
@@ -614,6 +656,7 @@ class TodoService:
 
         return len(items)
 
+    @_with_storage_lock
     def import_todos(self, filepath: str | Path) -> int:
         """Import todos from a JSON list or storage object file, assigning fresh IDs."""
         source = Path(filepath).expanduser().resolve()
@@ -680,6 +723,8 @@ class TodoService:
                 elif raw_parent in existing_ids:
                     new_item.parent_id = raw_parent
             items.append(new_item)
+
+        _assert_no_parent_cycles(items)
 
         imported_count = len(imported_items)
         if imported_count > 0:

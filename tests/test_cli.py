@@ -288,3 +288,23 @@ class TestCLI(unittest.TestCase):
                 with self.assertRaises(SystemExit) as ctx:
                     run()
                 self.assertEqual(ctx.exception.code, 0)
+
+    def test_web_command_starts_server(self) -> None:
+        with patch("todo_app.web.run_server") as run_server:
+            code, _, err = self.run_cli("web", "--port", "8099", "--host", "127.0.0.1")
+        self.assertEqual(code, 0)
+        self.assertEqual(err, "")
+        run_server.assert_called_once()
+        kwargs = run_server.call_args.kwargs
+        self.assertEqual(kwargs["host"], "127.0.0.1")
+        self.assertEqual(kwargs["port"], 8099)
+
+    def test_web_command_open_browser(self) -> None:
+        with (
+            patch("todo_app.web.run_server") as run_server,
+            patch("webbrowser.open") as open_browser,
+        ):
+            code, _, _ = self.run_cli("web", "--port", "8099", "--open")
+        self.assertEqual(code, 0)
+        open_browser.assert_called_once_with("http://127.0.0.1:8099")
+        run_server.assert_called_once()

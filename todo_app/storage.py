@@ -4,10 +4,19 @@ from __future__ import annotations
 
 import json
 import os
+import tempfile
+import threading
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import Any
 
 from todo_app.models import TodoItem, TodoValidationError
+
+try:
+    import fcntl
+except ImportError:  # pragma: no cover - Windows fallback uses the thread lock only
+    fcntl = None  # type: ignore[assignment]
 
 DEFAULT_STORAGE_ENV = "TODO_STORAGE_PATH"
 DEFAULT_STORAGE_FILENAME = ".todo_app.json"
@@ -29,6 +38,64 @@ class TodoStorage:
                 self.path = Path(env_path).expanduser().resolve()
             else:
                 self.path = (Path.home() / DEFAULT_STORAGE_FILENAME).resolve()
+        self._thread_lock = threading.RLock()
+        self._lock_depth = 0
+
+    @property
+    def lock_path(self) -> Path:
+        """Return the sidecar lock-file path used for cross-process exclusion."""
+        return self.path.with_name(self.path.name + ".lock")
+
+    @contextmanager
+    def exclusive(self) -> Iterator[None]:
+        """Hold an exclusive lock for a read-modify-write sequence.
+
+        The lock is re-entrant for the owning thread so nested service calls
+        (for example ``complete_todo`` -> ``update_todo``) do not deadlock.
+        A sidecar lock file is used because ``save`` replaces the storage file.
+        """
+        self._thread_lock.acquire()
+        try:
+            if self._lock_depth > 0:
+                self._lock_depth += 1
+                try:
+                    yield
+                finally:
+                    self._lock_depth -= 1
+                return
+
+            try:
+                self.path.parent.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                raise StorageError(
+                    f"Failed to lock storage file '{self.path}': {exc}"
+                ) from exc
+
+            with ExitStack() as stack:
+                try:
+                    handle = stack.enter_context(
+                        self.lock_path.open("a+", encoding="utf-8")
+                    )
+                except OSError as exc:
+                    raise StorageError(
+                        f"Failed to lock storage file '{self.path}': {exc}"
+                    ) from exc
+                try:
+                    if fcntl is not None:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+                except OSError as exc:
+                    raise StorageError(
+                        f"Failed to lock storage file '{self.path}': {exc}"
+                    ) from exc
+                self._lock_depth = 1
+                try:
+                    yield
+                finally:
+                    self._lock_depth = 0
+                    if fcntl is not None:
+                        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        finally:
+            self._thread_lock.release()
 
     def load(self) -> tuple[list[TodoItem], int]:
         """Load todos and next_id from disk.
@@ -36,6 +103,10 @@ class TodoStorage:
         Returns a tuple of (items, next_id). If the file does not exist yet,
         returns ([], 1).
         """
+        with self.exclusive():
+            return self._load_unlocked()
+
+    def _load_unlocked(self) -> tuple[list[TodoItem], int]:
         if not self.path.exists():
             return [], 1
 
@@ -94,6 +165,10 @@ class TodoStorage:
 
     def save(self, items: list[TodoItem], next_id: int) -> None:
         """Atomically save todos and next_id to disk."""
+        with self.exclusive():
+            self._save_unlocked(items, next_id)
+
+    def _save_unlocked(self, items: list[TodoItem], next_id: int) -> None:
         max_id = max((item.id for item in items), default=0)
         effective_next_id = max(next_id, max_id + 1)
         payload: dict[str, Any] = {
@@ -102,11 +177,26 @@ class TodoStorage:
             "todos": [item.to_dict() for item in items],
         }
         serialized = json.dumps(payload, indent=2, ensure_ascii=False) + "\n"
+        temp_name: str | None = None
 
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
-            temp_path = self.path.with_suffix(self.path.suffix + ".tmp")
-            temp_path.write_text(serialized, encoding="utf-8")
-            temp_path.replace(self.path)
+            fd, temp_name = tempfile.mkstemp(
+                prefix=self.path.name + ".",
+                suffix=".tmp",
+                dir=self.path.parent,
+            )
+            with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                handle.write(serialized)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(temp_name, self.path)
+            temp_name = None
         except OSError as exc:
             raise StorageError(f"Failed to write storage file '{self.path}': {exc}") from exc
+        finally:
+            if temp_name is not None:
+                try:
+                    os.unlink(temp_name)
+                except OSError:
+                    pass

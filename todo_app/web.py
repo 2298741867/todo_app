@@ -21,6 +21,7 @@ logger = logging.getLogger("todo_app.web")
 
 STATIC_DIR = Path(__file__).parent / "static"
 INDEX_FILE = STATIC_DIR / "index.html"
+MAX_JSON_BODY_BYTES = 1_000_000
 
 
 class TodoRequestHandler(BaseHTTPRequestHandler):
@@ -64,6 +65,15 @@ class TodoRequestHandler(BaseHTTPRequestHandler):
             return {}
         try:
             length = int(content_length)
+        except ValueError as exc:
+            raise TodoValidationError(
+                f"Invalid JSON in request body: {exc}"
+            ) from exc
+        if length < 0:
+            raise TodoValidationError("Content-Length must be a non-negative integer.")
+        if length > MAX_JSON_BODY_BYTES:
+            raise TodoValidationError("Request body is too large.")
+        try:
             raw = self.rfile.read(length).decode("utf-8")
             if not raw.strip():
                 return {}
@@ -119,7 +129,18 @@ class TodoRequestHandler(BaseHTTPRequestHandler):
                 top_level = query.get("top_level", ["false"])[0].lower() in ("true", "1")
 
                 parent_id_str = query.get("parent_id", [None])[0]
-                parent_id = int(parent_id_str) if parent_id_str and parent_id_str.isdigit() else None
+                parent_id: int | None = None
+                if parent_id_str:
+                    try:
+                        parent_id = int(parent_id_str)
+                    except ValueError as exc:
+                        raise TodoValidationError(
+                            "parent_id must be a positive integer."
+                        ) from exc
+                    if parent_id < 1:
+                        raise TodoValidationError(
+                            "parent_id must be a positive integer."
+                        )
 
                 todos = self.service.list_todos(
                     status=status,
@@ -244,17 +265,30 @@ class TodoRequestHandler(BaseHTTPRequestHandler):
             match_todo = re.match(r"^/api/todos/(\d+)$", path)
             if match_todo:
                 todo_id = int(match_todo.group(1))
-                item = self.service.update_todo(
-                    todo_id=todo_id,
-                    title=payload.get("title"),
-                    description=payload.get("description"),
-                    priority=payload.get("priority"),
-                    status=payload.get("status"),
-                    due_date=payload.get("due_date"),
-                    recurrence=payload.get("recurrence"),
-                    parent_id=payload.get("parent_id"),
-                    tags=payload.get("tags"),
-                )
+                update_kwargs: dict[str, Any] = {
+                    "todo_id": todo_id,
+                    "title": payload.get("title"),
+                    "description": payload.get("description"),
+                    "priority": payload.get("priority"),
+                    "status": payload.get("status"),
+                    "tags": payload.get("tags"),
+                }
+                if "due_date" in payload:
+                    if payload["due_date"] in (None, ""):
+                        update_kwargs["clear_due_date"] = True
+                    else:
+                        update_kwargs["due_date"] = payload["due_date"]
+                if "recurrence" in payload:
+                    if payload["recurrence"] in (None, "", "none"):
+                        update_kwargs["clear_recurrence"] = True
+                    else:
+                        update_kwargs["recurrence"] = payload["recurrence"]
+                if "parent_id" in payload:
+                    if payload["parent_id"] is None:
+                        update_kwargs["clear_parent"] = True
+                    else:
+                        update_kwargs["parent_id"] = payload["parent_id"]
+                item = self.service.update_todo(**update_kwargs)
                 self._send_json(200, item.to_dict())
                 return
 
